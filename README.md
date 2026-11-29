@@ -53,6 +53,10 @@ The backend and internal client remain necessary because the terminal talks to a
 
 Jarvis can listen to your WhatsApp **Message yourself** chat using a QR-linked WhatsApp Web session through [Baileys](https://github.com/WhiskeySockets/Baileys). No WhatsApp Business API key is needed. Baileys is unofficial; model and hosting costs are separate.
 
+In the normal local terminal interface, open `/connect` → **WhatsApp**. Its Messaging entry shows connection status. Select **Connect with QR code**, **Reconnect**, **Change workspace**, or **Remove WhatsApp**. Removal disables the connector and removes its local linked-device credentials while preserving saved conversations. The menu is available when the terminal uses its local background service.
+
+Pairing has a three-minute window. If the QR expires or WhatsApp unlinks the device, the menu shows that pairing is required; reconnect to obtain a fresh QR. Temporary network disconnections reconnect automatically. Enlarge the terminal or reduce its font size if the complete QR cannot fit.
+
 After building, start or restart the installed service, then link your phone:
 
 ```bash

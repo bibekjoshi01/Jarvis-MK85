@@ -21,6 +21,8 @@ import { useData } from "../context/data"
 import { useClient } from "../context/client"
 import { Keymap } from "../context/keymap"
 import { useLocation } from "../context/location"
+import { useTuiPaths, useWhatsApp } from "../context/runtime"
+import { DialogWhatsApp, useWhatsAppState, whatsAppLabel } from "./dialog-whatsapp"
 import { useTheme } from "../context/theme"
 import {
   DIALOG_INSET,
@@ -107,6 +109,9 @@ export function DialogIntegration(
   const currentLocation = useLocation()
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
+  const whatsapp = useWhatsApp()
+  const whatsappState = whatsapp ? useWhatsAppState(whatsapp) : undefined
+  const paths = useTuiPaths()
   const location = currentLocation.ref ?? data.location.default()
   // The MCP dialog signs its servers in through `integrationID`; the connect menu leaves them to it.
   const integrations = createMemo(() =>
@@ -130,7 +135,7 @@ export function DialogIntegration(
   })
 
   const options = createMemo(() => {
-    return integrations().map((integration) => {
+    const options = integrations().map((integration) => {
       const methods = connectMethods(integration)
       const credentials = credentialConnections(integration)
       let category = "Services"
@@ -154,6 +159,23 @@ export function DialogIntegration(
         },
       }
     })
+    if (whatsapp && props.integrationID === undefined)
+      options.push({
+        title: "WhatsApp",
+        value: "whatsapp",
+        category: "Messaging",
+        description: "Chat with Jarvis from Message yourself",
+        footer: whatsAppLabel(whatsappState?.state()),
+        footerColor: whatsappState?.state()?.status === "connected" ? theme.text.feedback.success.base : undefined,
+        disabled: false,
+        gutter:
+          whatsappState?.state()?.status === "connected"
+            ? () => <text fg={theme.text.feedback.success.base}>✓</text>
+            : undefined,
+        onSelect: () =>
+          dialog.replace(() => <DialogWhatsApp control={whatsapp} directory={location.directory ?? paths.cwd} />),
+      })
+    return options
   })
 
   return (

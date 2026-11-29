@@ -28,6 +28,8 @@ export async function connect(input: { config: Config; files: Files; endpoint: E
   let connected = false
   let closed = false
   let unlinked = false
+  let paused = false
+  let pairing: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let attempts = 0
   let credentials = Promise.resolve()
@@ -48,7 +50,7 @@ export async function connect(input: { config: Config; files: Files; endpoint: E
   const fail = () => status({ status: "error", error: "WhatsApp connection failed. Run whatsapp login to reconnect." })
 
   const open = async () => {
-    if (closed) return
+    if (closed || paused) return
     await status({ status: attempts ? "reconnecting" : "connecting" })
     const current = makeWASocket({
       auth: state,
@@ -66,9 +68,27 @@ export async function connect(input: { config: Config; files: Files; endpoint: E
       credentials = credentials.then(saveCreds).catch(() => fail())
     })
     current.ev.on("connection.update", (update) => {
-      if (closed || socket !== current) return
-      if (update.qr) void status({ status: "qr", qr: update.qr }).catch(() => {})
+      if (closed || paused || socket !== current) return
+      if (update.qr) {
+        clearTimeout(pairing)
+        const remaining = (input.config.pairingExpires ?? Date.now() + 180_000) - Date.now()
+        pairing = setTimeout(
+          () => {
+            if (closed || connected) return
+            paused = true
+            clearTimeout(retry)
+          socket?.end(undefined)
+            void status({
+              status: "expired",
+              error: "Pairing expired. Select Connect to generate a new QR code.",
+            }).catch(() => {})
+          },
+          Math.max(0, remaining),
+        )
+        if (remaining > 0) void status({ status: "qr", qr: update.qr }).catch(() => {})
+      }
       if (update.connection === "open") {
+        clearTimeout(pairing)
         connected = true
         attempts = 0
         const account = jidNormalizedUser(current.user?.id)
@@ -97,11 +117,18 @@ export async function connect(input: { config: Config; files: Files; endpoint: E
       connected = false
       const error = update.lastDisconnect?.error
       const code = error && "output" in error ? (error.output as { statusCode?: number }).statusCode : undefined
-      if (code === DisconnectReason.loggedOut || code === DisconnectReason.connectionReplaced) {
+      if (code === DisconnectReason.loggedOut) {
         unlinked = true
         void status({ status: "logged-out", error: "WhatsApp unlinked this session. Run whatsapp login again." }).catch(
           () => {},
         )
+        return
+      }
+      if (code === DisconnectReason.connectionReplaced) {
+        void status({
+          status: "error",
+          error: "Another instance replaced this WhatsApp connection. Stop the other instance, then reconnect.",
+        }).catch(() => {})
         return
       }
       attempts++
@@ -140,6 +167,7 @@ export async function connect(input: { config: Config; files: Files; endpoint: E
       closed = true
       connected = false
       clearTimeout(retry)
+      clearTimeout(pairing)
       await ready?.catch(() => {})
       await agent?.close()
       if (logout) await socket?.logout().catch(() => {})

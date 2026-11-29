@@ -17,6 +17,8 @@ import { emptyThemeSource } from "../../fixture/fixture"
 import { createApi, createEventStream, createFetch, json } from "../../fixture/tui-client"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
+import { TuiAppProvider } from "../../../src/context/runtime"
+import type { WhatsAppControl, WhatsAppState } from "../../../src/whatsapp"
 
 test("renders account management with an uncategorized add row and marks the active credential", async () => {
   const fixture = await renderIntegration()
@@ -325,7 +327,134 @@ async function renderMenu(integrationID?: string) {
   }
 }
 
-async function renderIntegration(activeLocation?: LocationRef, form?: FormFields) {
+test("manages WhatsApp from Integrations, pairs with QR, shows expiry and removes the connection", async () => {
+  let state: WhatsAppState = { status: "connected", directory: "/workspace" }
+  const connected: string[] = []
+  let removed = 0
+  const control: WhatsAppControl = {
+    status: async () => state,
+    connect: async (directory) => {
+      connected.push(directory)
+      state = { status: "qr", directory, qr: ["   ▄▀█   ", "   █▀▄   "] }
+    },
+    remove: async () => {
+      removed++
+      state = { status: "disabled", directory: "/workspace" }
+    },
+  }
+  const fixture = await renderIntegration(undefined, undefined, control)
+  try {
+    await fixture.app.mockInput.typeText("WhatsApp")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Reconnect") && frame.includes("Change workspace"))
+    expect(fixture.app.captureCharFrame()).toContain("Workspace: /workspace")
+    fixture.app.mockInput.pressArrow("down")
+    fixture.app.mockInput.pressArrow("down")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Press enter again to remove"))
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Not connected") && frame.includes("Connect with QR code"))
+    expect(removed).toBe(1)
+
+    await fixture.app.mockInput.typeText("Connect")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Linked devices") && frame.includes("▄▀█"))
+    expect(connected).toEqual(["/workspace"])
+    await fixture.app.mockInput.typeText("r")
+    await fixture.app.waitFor(() => connected.length === 2)
+    state = {
+      status: "expired",
+      directory: "/workspace",
+      error: "Pairing expired. Reconnect to generate a new QR code.",
+    }
+    await fixture.app.waitForFrame((frame) => frame.includes("Pairing expired") && !frame.includes("▄▀█"), {
+      maxPasses: 300,
+    })
+    expect(fixture.app.captureCharFrame()).toContain("Connect with QR code")
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+})
+
+test("edits the WhatsApp workspace through its setup prompt and reports an invalid folder", async () => {
+  let state: WhatsAppState = { status: "connected", directory: "/workspace" }
+  const connected: string[] = []
+  const control: WhatsAppControl = {
+    status: async () => state,
+    connect: async (directory) => {
+      if (directory.endsWith("invalid")) throw new Error("Choose an existing workspace directory")
+      connected.push(directory)
+      state = { status: "connected", directory }
+    },
+    remove: async () => {},
+  }
+  const fixture = await renderIntegration(undefined, undefined, control)
+  try {
+    await fixture.app.mockInput.typeText("WhatsApp")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Reconnect"))
+    await fixture.app.mockInput.typeText("Change workspace")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+    await fixture.app.mockInput.typeText(" changed")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Workspace: /workspace changed"))
+    expect(connected).toEqual(["/workspace changed"])
+    await fixture.app.mockInput.typeText("Change workspace")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+    await fixture.app.mockInput.typeText(" invalid")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Choose an existing workspace directory"))
+    expect(connected).toEqual(["/workspace changed"])
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+})
+
+test("does not crop a WhatsApp QR in a terminal that is too small", async () => {
+  const control: WhatsAppControl = {
+    status: async () => ({ status: "qr", directory: "/workspace", qr: Array(35).fill("█".repeat(65)) }),
+    connect: async () => {},
+    remove: async () => {},
+  }
+  const fixture = await renderIntegration(undefined, undefined, control)
+  try {
+    await fixture.app.mockInput.typeText("WhatsApp")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Enlarge the terminal"))
+    expect(fixture.app.captureCharFrame()).not.toContain("█".repeat(65))
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+})
+
+test("centers a full-height WhatsApp QR so its bottom remains visible", async () => {
+  const rows = ["▀".repeat(65), ...Array(31).fill("█".repeat(65)), "▄".repeat(65)]
+  const control: WhatsAppControl = {
+    status: async () => ({ status: "qr", directory: "/workspace", qr: rows }),
+    connect: async () => {},
+    remove: async () => {},
+  }
+  const fixture = await renderIntegration(undefined, undefined, control, { width: 100, height: 50 })
+  try {
+    await fixture.app.mockInput.typeText("WhatsApp")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("▄".repeat(65)))
+    const frame = fixture.app.captureCharFrame()
+    expect(frame).toContain("▀".repeat(65))
+    expect(frame).toContain("r refresh QR")
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+})
+
+async function renderIntegration(
+  activeLocation?: LocationRef,
+  form?: FormFields,
+  whatsapp?: WhatsAppControl,
+  dimensions = { width: 100, height: 30 },
+) {
   const events = createEventStream()
   const requests: Array<{ method: string; path: string; body?: unknown }> = []
   const locations: LocationRef[] = []
@@ -439,39 +568,47 @@ async function renderIntegration(activeLocation?: LocationRef, form?: FormFields
       location.set(activeLocation)
       void data.location.integration
         .sync(activeLocation)
-        .then(() => dialog.replace(() => <DialogIntegration integrationID="openai" autoConnect />))
+        .then(() =>
+          dialog.replace(() =>
+            whatsapp ? <DialogIntegration /> : <DialogIntegration integrationID="openai" autoConnect />,
+          ),
+        )
     })
     return null
   }
 
   const app = await testRender(
     () => (
-      <TestTuiContexts>
-        <ConfigProvider config={createTuiResolvedConfig()}>
-          <Keymap.Provider>
-            <ToastProvider>
-              <ClientProvider api={createApi(calls.fetch)}>
-                <DataProvider directory={process.cwd()}>
-                  <LocationProvider>
-                    <ThemeProvider mode="dark" source={emptyThemeSource}>
-                      <DialogProvider>
-                        <Probe />
-                      </DialogProvider>
-                    </ThemeProvider>
-                  </LocationProvider>
-                </DataProvider>
-              </ClientProvider>
-            </ToastProvider>
-          </Keymap.Provider>
-        </ConfigProvider>
-      </TestTuiContexts>
+      <TuiAppProvider value={{ name: "Jarvis MK85", version: "test", channel: "local", whatsapp }}>
+        <TestTuiContexts>
+          <ConfigProvider config={createTuiResolvedConfig()}>
+            <Keymap.Provider>
+              <ToastProvider>
+                <ClientProvider api={createApi(calls.fetch)}>
+                  <DataProvider directory={process.cwd()}>
+                    <LocationProvider>
+                      <ThemeProvider mode="dark" source={emptyThemeSource}>
+                        <DialogProvider>
+                          <Probe />
+                        </DialogProvider>
+                      </ThemeProvider>
+                    </LocationProvider>
+                  </DataProvider>
+                </ClientProvider>
+              </ToastProvider>
+            </Keymap.Provider>
+          </ConfigProvider>
+        </TestTuiContexts>
+      </TuiAppProvider>
     ),
-    { width: 100, height: 30, kittyKeyboard: true },
+    { ...dimensions, kittyKeyboard: true },
   )
 
   app.renderer.start()
-  await app.waitForFrame(
-    (frame) => frame.includes("Add account") && frame.includes("Personal") && frame.includes("Work"),
+  await app.waitForFrame((frame) =>
+    whatsapp
+      ? frame.includes("WhatsApp")
+      : frame.includes("Add account") && frame.includes("Personal") && frame.includes("Work"),
   )
   await app.waitFor(() => app.renderer.currentFocusedEditor instanceof InputRenderable)
 

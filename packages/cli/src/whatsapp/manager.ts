@@ -25,6 +25,9 @@ export function start(global: { config: string; state: string; data: string }, e
             const { connect } = await import("./bridge")
             bridge = await connect({ config, files: paths, endpoint })
           } else if (config) {
+            // The owning service finishes removal even if the terminal closes while waiting for it.
+            await rm(paths.auth, { recursive: true, force: true })
+            await rm(paths.conversation, { force: true })
             await write(paths.status, {
               generation: config.generation,
               status: "stopped",

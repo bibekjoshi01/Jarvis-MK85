@@ -26,6 +26,7 @@ export default Runtime.handler(Commands.commands.whatsapp.commands.login, (input
         directory,
         model,
         agent: Option.getOrUndefined(input.agent),
+        pairingExpires: Date.now() + 180_000,
       })
     })
     yield* Service.ensure(yield* ServiceConfig.options({ checkVersion: true }))
@@ -44,7 +45,7 @@ export default Runtime.handler(Commands.commands.whatsapp.commands.login, (input
               )
               return
             }
-            if (status.status === "error" || status.status === "logged-out")
+            if (status.status === "error" || status.status === "logged-out" || status.status === "expired")
               throw new Error(status.error ?? "WhatsApp disconnected. Run login again.")
             if (status.qr && status.qr !== lastQR) {
               process.stdout.write(

@@ -16,6 +16,7 @@ import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
+import { makeControl } from "../../whatsapp/control"
 
 export default Runtime.handler(Commands, (input) =>
   Effect.gen(function* () {
@@ -85,12 +86,14 @@ export default Runtime.handler(Commands, (input) =>
     const runFork = Effect.runForkWith(context)
     const runPromise = Effect.runPromiseWith(context)
     const service = server.service
+    const whatsapp = requestedServer === undefined && service ? yield* makeControl() : undefined
     yield* run({
       app: {
         name: process.env.OPENCODE_CLIENT ?? Brand.command,
         version: OPENCODE_VERSION,
         channel: process.env.OPENCODE_TUI_CHANNEL ?? OPENCODE_CHANNEL,
         highlights: OPENCODE_HIGHLIGHTS,
+        whatsapp,
       },
       server: {
         endpoint: server.endpoint,

@@ -1,4 +1,5 @@
 import { createComponent, createContext, type JSX, useContext } from "solid-js"
+import type { WhatsAppControl } from "../whatsapp"
 
 export type TuiHighlight = Readonly<{
   title: string
@@ -11,6 +12,7 @@ export type TuiApp = Readonly<{
   channel: string
   /** The current release's highlights, embedded only in stable release builds. */
   highlights?: ReadonlyArray<TuiHighlight>
+  whatsapp?: WhatsAppControl
 }>
 
 export type TuiPaths = Readonly<{
@@ -83,6 +85,10 @@ export function useTuiPaths() {
 
 export function useTuiApp() {
   return required(AppContext, "TuiAppProvider")
+}
+
+export function useWhatsApp() {
+  return useContext(AppContext)?.whatsapp
 }
 
 export function useTuiTerminalEnvironment() {

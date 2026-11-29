@@ -9,12 +9,22 @@ const Config = Schema.Struct({
   directory: Schema.String,
   model: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
+  pairingExpires: Schema.optional(Schema.Number),
 })
 export type Config = typeof Config.Type
 
 const Status = Schema.Struct({
   generation: Schema.String,
-  status: Schema.Literals(["connecting", "qr", "connected", "reconnecting", "logged-out", "stopped", "error"]),
+  status: Schema.Literals([
+    "connecting",
+    "qr",
+    "connected",
+    "reconnecting",
+    "logged-out",
+    "expired",
+    "stopped",
+    "error",
+  ]),
   updated: Schema.Number,
   pid: Schema.Number,
   qr: Schema.optional(Schema.String),
