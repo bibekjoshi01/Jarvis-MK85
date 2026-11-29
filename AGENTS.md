@@ -1,6 +1,6 @@
 # Terminal development
 
-This is a personal, terminal-only OpenCode fork. Keep the CLI and TUI; do not reintroduce desktop apps, browser interfaces, public hosting, installers, release publishing, or a standalone SDK.
+This is Jarvis MK85, a personal, terminal-only coding agent based on OpenCode. Keep the CLI and TUI; do not reintroduce desktop apps, browser interfaces, public hosting, installers, release publishing, or a standalone SDK.
 
 ## Architecture
 

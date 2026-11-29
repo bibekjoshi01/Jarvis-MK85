@@ -1,4 +1,4 @@
-# OpenCode Terminal
+# Jarvis MK85
 
 Personal terminal-only fork of [anomalyco/opencode](https://github.com/anomalyco/opencode), maintained by [bibekjoshi01](https://github.com/bibekjoshi01/opencode). Independently maintained and not affiliated with the upstream team.
 
@@ -22,10 +22,10 @@ bun run build
 Run the resulting executable directly:
 
 ```bash
-./packages/cli/dist/opencode .
+./packages/cli/dist/jarvis-mk85 .
 ```
 
-Windows uses `packages/cli/dist/opencode.exe`. Only the current machine's target is built. The build uses the local channel and includes no browser UI or upstream self-updater.
+Windows uses `packages/cli/dist/jarvis-mk85.exe`. Only the current machine's target is built. The build uses the local channel and includes no browser UI or upstream self-updater.
 
 ## Where to modify
 
@@ -37,6 +37,15 @@ Windows uses `packages/cli/dist/opencode.exe`. Only the current machine's target
 - `packages/client`: internal communication used by the terminal; this is not a separately distributed SDK.
 - `packages/plugin`: local agent and terminal plugin support.
 - `packages/plugins/figma`: optional Figma MCP connector and skills, usable from the terminal.
+
+To make the command available from any project, create a link once after building:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+ln -s "$(pwd)/packages/cli/dist/jarvis-mk85" "$HOME/.local/bin/jarvis-mk85"
+```
+
+Then run `jarvis-mk85 .` from a project directory. The link continues to use the latest executable after rebuilding. Existing OpenCode-compatible configuration, credentials, and sessions are retained.
 
 The backend and internal client remain necessary because the terminal talks to a local background service. Desktop, web apps, extensions, public websites, installers, publishing pipelines, and the standalone SDK are removed.
 

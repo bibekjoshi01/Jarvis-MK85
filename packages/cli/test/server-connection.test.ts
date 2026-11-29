@@ -129,28 +129,28 @@ test("global --server and --standalone flags parse in any position for server-co
 
   const url = "http://127.0.0.1:43210"
   const serverCases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
-    [["--server", url, "session", "list"], "opencode session list"],
-    [["session", "--server", url, "list"], "opencode session list"],
-    [["session", "list", "--server", url], "opencode session list"],
-    [["session", "--server", url, "delete", "ses_123"], "opencode session delete"],
-    [["--server", url, "plugin", "list"], "opencode plugin list"],
-    [["plugin", "--server", url, "list"], "opencode plugin list"],
-    [["plugin", "list", "--server", url], "opencode plugin list"],
-    [["plugin", "--server", url, "check"], "opencode plugin check"],
-    [["plugin", "--server", url, "update"], "opencode plugin update"],
-    [["--server", url, "mcp", "list"], "opencode mcp list"],
-    [["mcp", "--server", url, "list"], "opencode mcp list"],
-    [["mcp", "list", "--server", url], "opencode mcp list"],
-    [["mcp", "--server", url, "auth", "linear"], "opencode mcp auth"],
-    [["mcp", "--server", url, "logout", "linear"], "opencode mcp logout"],
-    [["auth", "--server", url, "list"], "opencode auth list"],
-    [["debug", "--server", url, "config"], "opencode debug config"],
-    [["debug", "--server", url, "agents"], "opencode debug agents"],
-    [["debug", "--server", url, "heap-dump"], "opencode debug heap-dump"],
-    [["--server", url, "models"], "opencode models"],
-    [["models", "--server", url], "opencode models"],
-    [["--server", url, "run", "hello"], "opencode run"],
-    [["run", "hello", "--server", url], "opencode run"],
+    [["--server", url, "session", "list"], "jarvis-mk85 session list"],
+    [["session", "--server", url, "list"], "jarvis-mk85 session list"],
+    [["session", "list", "--server", url], "jarvis-mk85 session list"],
+    [["session", "--server", url, "delete", "ses_123"], "jarvis-mk85 session delete"],
+    [["--server", url, "plugin", "list"], "jarvis-mk85 plugin list"],
+    [["plugin", "--server", url, "list"], "jarvis-mk85 plugin list"],
+    [["plugin", "list", "--server", url], "jarvis-mk85 plugin list"],
+    [["plugin", "--server", url, "check"], "jarvis-mk85 plugin check"],
+    [["plugin", "--server", url, "update"], "jarvis-mk85 plugin update"],
+    [["--server", url, "mcp", "list"], "jarvis-mk85 mcp list"],
+    [["mcp", "--server", url, "list"], "jarvis-mk85 mcp list"],
+    [["mcp", "list", "--server", url], "jarvis-mk85 mcp list"],
+    [["mcp", "--server", url, "auth", "linear"], "jarvis-mk85 mcp auth"],
+    [["mcp", "--server", url, "logout", "linear"], "jarvis-mk85 mcp logout"],
+    [["auth", "--server", url, "list"], "jarvis-mk85 auth list"],
+    [["debug", "--server", url, "config"], "jarvis-mk85 debug config"],
+    [["debug", "--server", url, "agents"], "jarvis-mk85 debug agents"],
+    [["debug", "--server", url, "heap-dump"], "jarvis-mk85 debug heap-dump"],
+    [["--server", url, "models"], "jarvis-mk85 models"],
+    [["models", "--server", url], "jarvis-mk85 models"],
+    [["--server", url, "run", "hello"], "jarvis-mk85 run"],
+    [["run", "hello", "--server", url], "jarvis-mk85 run"],
   ]
 
   for (const [args, expectedPath] of serverCases) {
@@ -161,7 +161,7 @@ test("global --server and --standalone flags parse in any position for server-co
 
   captured.length = 0
   await runArgs(["session", "--standalone", "list"])
-  expect(captured).toEqual([{ path: "opencode session list", server: undefined, standalone: true }])
+  expect(captured).toEqual([{ path: "jarvis-mk85 session list", server: undefined, standalone: true }])
 
   await expect(runArgs(["plugin", "add", "some-plugin", "--server", url])).rejects.toThrow()
   await expect(runArgs(["plugin", "remove", "some-plugin", "--server", url])).rejects.toThrow()

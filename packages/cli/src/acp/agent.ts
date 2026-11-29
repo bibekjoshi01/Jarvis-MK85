@@ -1,3 +1,4 @@
+import { Brand } from "@opencode/util/brand"
 import {
   agent,
   RequestError,
@@ -55,7 +56,7 @@ export const connect = Effect.fnUntraced(function* (client: OpenCodeClient, stre
       )
       return (ctx: HandlerContext<Params>) => run(handler(ctx))
     }
-  const app = agent({ name: "opencode" })
+  const app = agent({ name: Brand.command })
   const request = <Method extends AgentRequestMethod>(
     method: Method,
     make: (name: string) => AgentRequestHandlersByMethod[Method],
