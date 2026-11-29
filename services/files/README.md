@@ -36,11 +36,10 @@ The existing buckets are reused. For a fresh environment, create its bucket once
 with `bunx wrangler r2 bucket create opencode-<stage>-files` and add the matching
 environment to `wrangler.jsonc`.
 
-`.github/workflows/deploy-files.yml` deploys development on every push to `dev`
-and production on every push to `v2`, using the existing
-`CLOUDFLARE_API_TOKEN` GitHub secret. The token needs Workers Scripts and Workers
-Routes write permissions, plus zone read access. Creating buckets and uploading
-objects also requires R2 write access.
+The upstream deployment workflow is not included in this personal fork. To deploy
+your own instance, configure your own domains, buckets, and Cloudflare credentials.
+The token needs Workers Scripts and Workers Routes write permissions, plus zone
+read access. Creating buckets and uploading objects also requires R2 write access.
 
 ## Uploading
 
@@ -68,11 +67,8 @@ files to be consumed from other origins.
 
 ## Release Binaries
 
-The `release` workflow (`.github/workflows/release.yml`) uploads release files.
-Its `publish-cli` and `publish-desktop` jobs run in the `release` environment,
-check out only `.github/release/`, and never execute repository code:
-`publish-cli.sh` and `publish-desktop.sh` upload verified, signed build artifacts
-to the production bucket for every release channel:
+The upstream release publisher is not included in this fork. A custom publisher
+can upload CLI and desktop artifacts using versioned object keys, for example:
 
 ```text
 R2 key: bin/0.0.0-dev-123/opencode-linux-x64.tar.gz
@@ -86,14 +82,13 @@ CLI and Node CLI archives contain the standalone executable at their root.
 Linux uses `.tar.gz`; macOS and Windows use `.zip`. Desktop uploads keep their
 electron-builder filenames and include `.app.tar.gz` bundles.
 
-The jobs derive S3 credentials from the `CLOUDFLARE_API_TOKEN` secret and set
-the content type, download filename, and immutable cache headers.
+Configure your publisher with credentials for your own bucket and set the content
+type, download filename, and immutable cache headers.
 
-They register `cli`, `cli-node` (dev builds), and `desktop` (beta and versioned
-releases) with distribution `opencode`, each only after all of its files have
-uploaded. Every `metadata.files` entry contains the direct CDN `url`, SHA-256
-checksum, and byte size. Desktop `metadata.manifests` use those CDN URLs with
-SHA-512 checksums computed from the final signed files.
+When integrating with the update service, register release metadata only after all
+artifacts have uploaded. Every `metadata.files` entry contains the direct CDN
+`url`, SHA-256 checksum, and byte size. Desktop `metadata.manifests` use those CDN
+URLs with SHA-512 checksums computed from the final signed files.
 
 ## Caching
 

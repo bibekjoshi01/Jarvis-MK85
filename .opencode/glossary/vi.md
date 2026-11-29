@@ -4,7 +4,7 @@
 
 - PR #55925: https://github.com/anomalyco/opencode/pull/55925 (terminology fixes in this file)
 - PR #55922: https://github.com/anomalyco/opencode/pull/55922 (Vietnamese Console locale)
-- Existing Vietnamese copy on dev: `packages/app/src/runtime/i18n/vi.ts`, `packages/ui/src/i18n/vi.ts`, `README.vi.md`
+- Existing Vietnamese copy on dev: `packages/app/src/runtime/i18n/vi.ts`, `packages/ui/src/i18n/vi.ts`
 
 ## Do Not Translate (Locale Additions)
 
@@ -19,7 +19,7 @@
 
 | English                    | Preferred             | Notes                                                    |
 | -------------------------- | --------------------- | -------------------------------------------------------- |
-| coding agent (the product) | `trợ lý lập trình AI` | Matches the tagline already used in `README.vi.md`       |
+| coding agent (the product) | `trợ lý lập trình AI` | Existing product terminology                             |
 | agent (an instance)        | `tác nhân`            | Used in app UI copy; keep consistent with `packages/app` |
 | session                    | `phiên`               | Matches `packages/app/src/runtime/i18n/vi.ts`            |
 | file                       | `tệp`                 | `tệp đính kèm` for attachment                            |
