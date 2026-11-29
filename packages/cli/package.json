@@ -4,22 +4,11 @@
   "version": "2.4.1",
   "type": "module",
   "license": "MIT",
-  "bin": {
-    "opencode": "./bin/opencode.cjs",
-    "opencode2": "./bin/opencode2.cjs"
-  },
-  "files": [
-    "bin"
-  ],
   "exports": {
-    "./vite-host": "./dev/host.js",
     "./server-process": "./src/server-process.ts"
   },
   "scripts": {
     "build": "bun run script/build.ts",
-    "build:node": "bun run script/build-node.ts",
-    "pack": "bun run script/pack.ts",
-    "pack:docker": "chmod +x dist/cli-linux-*-musl/bin/opencode && mkdir -p ../../dist/docker && docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=../../dist/docker/opencode-image.tar .",
     "dev": "bun run src/index.ts",
     "test": "bun test --timeout 30000 --only-failures",
     "typecheck": "bun check --no-script -b",
@@ -56,7 +45,10 @@
     "@opencode/protocol": "workspace:*",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
-    "@typescript/native": "catalog:",
+    "@typescript/native": "catalog:"
+  },
+  "private": true,
+  "optionalDependencies": {
     "@lydell/node-pty-darwin-arm64": "1.2.0-beta.12",
     "@lydell/node-pty-darwin-x64": "1.2.0-beta.12",
     "@lydell/node-pty-linux-arm64": "1.2.0-beta.12",
@@ -77,14 +69,6 @@
     "@parcel/watcher-linux-arm64-glibc": "2.5.1",
     "@parcel/watcher-linux-x64-glibc": "2.5.1",
     "@parcel/watcher-win32-arm64": "2.5.1",
-    "@parcel/watcher-win32-x64": "2.5.1",
-    "solid-refresh": "0.6.3",
-    "vite": "catalog:",
-    "vite-plugin-solid": "catalog:"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
-    "directory": "packages/cli"
+    "@parcel/watcher-win32-x64": "2.5.1"
   }
 }

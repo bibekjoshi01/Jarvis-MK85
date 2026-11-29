@@ -4,23 +4,11 @@
   "name": "@opencode/core",
   "type": "module",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
-    "directory": "packages/core"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "db": "bun drizzle-kit",
     "migration": "bun run script/migration.ts",
     "fix-node-pty": "bun run script/fix-node-pty.ts",
     "build": "bun run script/build.ts",
-    "pack": "bun run script/pack.ts",
     "update-models-snapshot": "bun run script/update-models-snapshot.ts",
     "generate:api-skill": "bun run script/generate-api-skill.ts",
     "test": "bun run script/test.ts",
@@ -133,7 +121,6 @@
     "@opencode/ai": "workspace:*",
     "@opencode/codemode": "workspace:*",
     "@opencode/plugin": "workspace:*",
-    "@opencode/plugin-browser": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/util": "workspace:*",
     "@parcel/watcher": "2.5.1",
@@ -167,5 +154,6 @@
     "@anthropic-ai/claude-agent-sdk": {
       "optional": true
     }
-  }
+  },
+  "private": true
 }

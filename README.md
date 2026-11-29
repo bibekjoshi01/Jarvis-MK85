@@ -1,65 +1,52 @@
-# OpenCode (personal fork)
+# OpenCode Terminal
 
-Personal development fork maintained by [bibekjoshi01](https://github.com/bibekjoshi01/opencode), based on [anomalyco/opencode](https://github.com/anomalyco/opencode). This fork is independently maintained and is not affiliated with the OpenCode team.
+Personal terminal-only fork of [anomalyco/opencode](https://github.com/anomalyco/opencode), maintained by [bibekjoshi01](https://github.com/bibekjoshi01/opencode). Independently maintained and not affiliated with the upstream team.
 
-## Local development
+## Run locally
 
-Use the Bun version specified in [`package.json`](./package.json), currently `1.4.4` (compatible newer versions in the same major release are also accepted by the build scripts).
+Install the Bun version pinned in `package.json` (currently `1.4.4`), then:
 
 ```bash
 bun install
 bun dev .
 ```
 
-`bun dev` runs this checkout's CLI and terminal interface. Pass another project directory instead of `.` when needed.
+Replace `.` with the project directory you want to work on. Configure your model/provider through the terminal interface.
 
-To test the terminal interface against an already installed OpenCode background service and its live sessions:
-
-```bash
-bun run dev:live .
-```
-
-For web development, run the backend and frontend in separate terminals:
+## Build a local executable
 
 ```bash
-# Terminal 1
-bun dev serve --port 4096
-
-# Terminal 2
-bun run dev:web
+bun run build
 ```
 
-The desktop app runs with `bun run dev:desktop`.
+Run the resulting executable directly:
 
-## Where to make changes
+```bash
+./packages/cli/dist/opencode .
+```
 
+Windows uses `packages/cli/dist/opencode.exe`. Only the current machine's target is built. The build uses the local channel and includes no browser UI or upstream self-updater.
+
+## Where to modify
+
+- `packages/cli`: commands, configuration, service lifecycle, and executable build.
+- `packages/tui`: terminal screens, keybindings, themes, and notification sounds.
 - `packages/core`: agent behavior, tools, sessions, and persistence.
-- `packages/cli`: CLI entrypoint and service lifecycle.
-- `packages/tui`: terminal interface.
-- `packages/app`: web interface shared with the desktop app.
-- `packages/desktop`: Electron desktop application.
-- `packages/schema`, `packages/protocol`, and `packages/server`: contracts and backend API.
-- `packages/client`: generated TypeScript clients.
-- `packages/plugin` and `packages/plugins`: plugin API and integrations.
-- `specs/v2`: architecture notes.
+- `packages/ai`: model/provider integrations.
+- `packages/schema`, `packages/protocol`, and `packages/server`: internal contracts and the local backend.
+- `packages/client`: internal communication used by the terminal; this is not a separately distributed SDK.
+- `packages/plugin`: local agent and terminal plugin support.
+- `packages/plugins/figma`: optional Figma MCP connector and skills, usable from the terminal.
 
-## Checking changes
+The backend and internal client remain necessary because the terminal talks to a local background service. Desktop, web apps, extensions, public websites, installers, publishing pipelines, and the standalone SDK are removed.
 
-Follow [`AGENTS.md`](./AGENTS.md) and the instructions in the package you change. Run the full lint and type checks from the repository root:
+## Check changes
 
 ```bash
 bun run check
 ```
 
-Run tests from individual packages, not the repository root. For example:
-
-```bash
-cd packages/core
-bun run test
-bun typecheck
-```
-
-After changing the public Protocol or Server API, run `bun run generate` from `packages/client`. Do not edit generated client files directly.
+Run tests from individual packages, for example `cd packages/cli && bun test`. Follow [AGENTS.md](./AGENTS.md) and the package instructions. After changing API contracts, run `bun run generate` from `packages/client`.
 
 ## License
 

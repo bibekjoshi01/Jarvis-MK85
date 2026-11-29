@@ -4,17 +4,6 @@
   "version": "2.4.1",
   "type": "module",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
-    "directory": "packages/util"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "dist"
-  ],
   "exports": {
     "./effect/layer-node": "./src/effect/layer-node.ts",
     "./*": "./src/*.ts"
@@ -33,7 +22,6 @@
   },
   "scripts": {
     "build": "bun run script/build.ts",
-    "pack": "bun run script/pack.ts",
     "test": "bun test --only-failures",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
@@ -73,5 +61,6 @@
     "@types/pacote": "11.1.8",
     "@typescript/native": "catalog:",
     "jsqr": "1.4.0"
-  }
+  },
+  "private": true
 }

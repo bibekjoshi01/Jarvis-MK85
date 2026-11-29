@@ -2789,7 +2789,6 @@ export type ConfigEntry =
           mcp_skills?: boolean
           compaction_jobs?: boolean
           sqlite_fts?: boolean
-          browser_stream_tunnel?: boolean
           video_generate?: boolean | { model?: string | { providerID: string; model: string; variant?: string } }
           part_rows?: boolean
           image_generate?: boolean | { model?: string | { providerID: string; model: string; variant?: string } }
@@ -4887,8 +4886,6 @@ export type ExperimentalMediaGetOutput = globalThis.Uint8Array
 export type ExperimentalBlobGetInput = { readonly id: string }
 
 export type ExperimentalBlobGetOutput = globalThis.Uint8Array
-
-export type ExperimentalBrowserTunnelOutput = boolean
 
 export type ExperimentalAutomationCreateInput = {
   readonly sessionID?: string | undefined

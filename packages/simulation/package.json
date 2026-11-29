@@ -4,17 +4,6 @@
   "version": "2.4.1",
   "type": "module",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
-    "directory": "packages/simulation"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "dist"
-  ],
   "exports": {
     "./backend": "./src/backend/index.ts",
     "./backend/*": "./src/backend/*.ts",
@@ -25,7 +14,6 @@
   },
   "scripts": {
     "build": "bun run script/build.ts",
-    "pack": "bun run script/pack.ts",
     "test": "bun test --timeout 30000 --only-failures",
     "typecheck": "bun check --no-script -b",
     "typecheck:tsc": "tsc -b"
@@ -45,5 +33,6 @@
     "@types/bun": "catalog:",
     "@types/ws": "8.18.1",
     "@typescript/native": "catalog:"
-  }
+  },
+  "private": true
 }
