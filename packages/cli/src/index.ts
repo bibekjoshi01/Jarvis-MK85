@@ -83,6 +83,11 @@ const Handlers = Runtime.handlers(Commands, {
   stats: () => import("./commands/handlers/stats"),
   mini: () => import("./commands/handlers/mini"),
   run: () => import("./commands/handlers/run"),
+  whatsapp: {
+    login: () => import("./commands/handlers/whatsapp/login"),
+    status: () => import("./commands/handlers/whatsapp/status"),
+    logout: () => import("./commands/handlers/whatsapp/logout"),
+  },
   machine: {
     add: () => import("./commands/handlers/machine/add"),
     list: () => import("./commands/handlers/machine/list"),

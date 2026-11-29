@@ -210,6 +210,20 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         )
       }
       const url = HttpServer.formatAddress(server.address)
+      if (options.mode === "service" && NetAddress.isInetAddress(server.address)) {
+        const bound = NetAddress.formatIp(server.address.address)
+        const endpoint = serviceURL(bound === "0.0.0.0" || bound === "::" ? "127.0.0.1" : bound, server.address.port)
+        const whatsapp = yield* Effect.promise(() => import("./whatsapp/manager"))
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            whatsapp.start(global, {
+              url: endpoint,
+              auth: { type: "basic", username: "opencode", password },
+            }),
+          ),
+          (close) => Effect.promise(close),
+        )
+      }
       console.log(options.mode === "stdio" ? JSON.stringify({ url }) : `server listening on ${url}`)
       if (foreground && !environmentPassword) console.log(`server password ${password}`)
       return yield* options.mode === "service"

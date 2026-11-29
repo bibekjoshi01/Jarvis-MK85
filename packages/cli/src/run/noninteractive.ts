@@ -34,6 +34,13 @@ type Input = {
   signal: AbortSignal
   renderTool: (part: SessionMessageAssistantTool) => Promise<void>
   renderToolError: (part: SessionMessageAssistantTool) => Promise<void>
+  /** A messaging interface can handle user interaction without writing to the terminal. */
+  output?: {
+    text: (text: string, part: string) => void
+    error: (error: RunError) => void
+    permission: (request: PermissionRequest) => Promise<void>
+    form: (form: FormInfo) => Promise<void>
+  }
 }
 
 type Event = EventSubscribeOutput
@@ -95,6 +102,7 @@ export async function runNonInteractivePrompt(input: Input) {
   }
 
   const replyPermission = async (request: PermissionRequest) => {
+    if (input.output) return input.output.permission(request)
     if (!input.auto)
       UI.println(
         UI.Style.TEXT_WARNING_BOLD + "!",
@@ -119,7 +127,8 @@ export async function runNonInteractivePrompt(input: Input) {
       ? input.standalone && location?.directory === input.location.directory
       : ownsSession(form.sessionID)
 
-  const cancelForm = async (form: Pick<FormInfo, "id" | "sessionID" | "title" | "metadata">) => {
+  const cancelForm = async (form: FormInfo) => {
+    if (input.output) return input.output.form(form)
     const question = form.metadata?.kind === "question"
     await input.client.session.form
       .cancel(
@@ -303,7 +312,7 @@ export async function runNonInteractivePrompt(input: Input) {
     await render.reconcile(settled.messages)
     const error = finalError(settled, state)
     if (!error) return
-    process.exitCode = 1
+    if (!input.output) process.exitCode = 1
     render.error(error)
   } finally {
     controller.abort()
@@ -366,6 +375,7 @@ function renderer(input: Input) {
   const printed = new Map<string, string>()
 
   const emit = (type: string, timestamp: number, data: Record<string, unknown>) => {
+    if (input.output) return true
     if (input.format !== "json") return false
     process.stdout.write(JSON.stringify({ type, timestamp, sessionID: input.sessionID, ...data }) + EOL)
     return true
@@ -395,6 +405,10 @@ function renderer(input: Input) {
     if (printed.has(id) && (previous === part.text || !part.text.startsWith(previous))) return
     printed.set(id, part.text)
     const value = part.text.slice(previous.length)
+    if (input.output) {
+      if (part.kind === "text") input.output.text(value, key(part.messageID, part.ordinal))
+      return
+    }
     const json = {
       id: part.id,
       sessionID: input.sessionID,
@@ -467,6 +481,7 @@ function renderer(input: Input) {
 
   return {
     error: (error: RunError) => {
+      if (input.output) return input.output.error(error)
       if (!emit("error", Date.now(), { error })) UI.error(error.message)
     },
 

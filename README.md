@@ -49,6 +49,46 @@ Then run `jarvis-mk85 .` from a project directory. The link continues to use the
 
 The backend and internal client remain necessary because the terminal talks to a local background service. Desktop, web apps, extensions, public websites, installers, publishing pipelines, and the standalone SDK are removed.
 
+## WhatsApp
+
+Jarvis can listen to your WhatsApp **Message yourself** chat using a QR-linked WhatsApp Web session through [Baileys](https://github.com/WhiskeySockets/Baileys). No WhatsApp Business API key is needed. Baileys is unofficial; model and hosting costs are separate.
+
+After building, start or restart the installed service, then link your phone:
+
+```bash
+jarvis-mk85 service restart
+jarvis-mk85 whatsapp login /absolute/path/to/your/workspace
+```
+
+Scan the terminal QR from WhatsApp → Settings → Linked devices → Link a device. Send `/help` in **Message yourself**, then chat normally. Only your own self-chat is accepted; groups, other people's messages, media and old history are ignored. Replies are prefixed `[Jarvis MK85]` to prevent reply loops.
+
+The connector uses the existing agent, MCP tools, model/provider configuration, and permissions on that machine. You can pass `--model provider/model` and `--agent build` to `whatsapp login`. Tasks run in the selected workspace. The WhatsApp conversation has its own persistent Jarvis session, which you can also open in the terminal with `jarvis-mk85 --session <id>`.
+
+WhatsApp conversations are numbered per workspace, for example `WhatsApp · Jarvis MK85 - 1`, then `- 2`. The serial continues across service restarts. `/new` starts a fresh conversation on your next message.
+
+In WhatsApp, use `/pwd` or `/status` to see the workspace, `/ls` to list its folders and files, and `/cd path` to change workspace. Paths can be absolute, relative, `..`, or `~`; paths containing spaces can be quoted. `/ls path` lists another folder without switching. Changing workspace starts a fresh conversation and requires the agent to be idle; use `/stop` first if it is working.
+
+Permission requests include `/approve CODE` and `/deny CODE`; approval allows that request once. Questions show their field keys and an `/answer CODE {"field":"value"}` command. Use `/cancel CODE` to dismiss one. Shared MCP authentication or browser authorization should be completed from the terminal.
+
+The service keeps listening after you close the terminal and reconnects after network interruptions. Pending replies are saved for reconnection. Keep the host awake and online. After a reboot, run `jarvis-mk85 service start`; automatic OS startup is not installed. Queued messages are cleared when the service stops, while agent session history remains available.
+
+Check the connection with `jarvis-mk85 whatsapp status`. Use `jarvis-mk85 whatsapp logout` to disable the connector and remove its local WhatsApp credentials. Credentials and connector state are stored in private directories under Jarvis's existing data/config/state locations, outside the repository. Do not share those directories or the pairing QR.
+
+## Sessions and storage
+
+```bash
+jarvis-mk85 session list                  # Current project's conversations
+jarvis-mk85 session list --all            # Conversations across all projects
+jarvis-mk85 session list --all --format json
+jarvis-mk85 --session <session-id>         # Open a conversation
+jarvis-mk85 session delete <session-id>    # Permanently delete it and its children
+jarvis-mk85 debug paths                   # Show the resolved storage locations
+```
+
+`--all` follows every results page; use `--max-count N` to limit it. Internal child sessions are grouped under their parent conversation.
+
+Default storage is `~/.local/share/jarvis/jarvis-local.db`, configuration is in `~/.config/jarvis`, state is in `~/.local/state/jarvis`, and cache is in `~/.cache/jarvis`. XDG environment overrides remain supported. The WhatsApp connector's conversation pointer and linked-device credentials live under `~/.local/share/jarvis/whatsapp`.
+
 ## Check changes
 
 ```bash

@@ -444,12 +444,16 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       globalFlags: ServerFlags,
       commands: [
         Spec.make("list", {
-          description: "List top-level sessions in the current project, newest first",
+          description: "List top-level sessions, newest first",
           params: {
+            all: Flag.Boolean("all").pipe(
+              Flag.withDescription("List sessions across all projects, without a default result limit"),
+              Flag.withDefault(false),
+            ),
             maxCount: Flag.Int("max-count").pipe(
               Flag.withAlias("n"),
               Flag.withSchema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-              Flag.withDescription("Limit to N most recent sessions (default: 100)"),
+              Flag.withDescription("Limit to N most recent sessions (default: 100, or unlimited with --all)"),
               Flag.optional,
             ),
             format: Flag.Literals("format", ["table", "json"]).pipe(
@@ -487,6 +491,24 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             ),
           },
         }),
+      ],
+    }),
+    Spec.make("whatsapp", {
+      description: "Chat with this machine's agent through WhatsApp Message yourself",
+      commands: [
+        Spec.make("login", {
+          description: "Link WhatsApp using a terminal QR code and enable the connector",
+          params: {
+            directory: Argument.String("directory").pipe(
+              Argument.withDescription("Workspace for WhatsApp tasks (defaults to the current directory)"),
+              Argument.optional,
+            ),
+            model: Flag.String("model").pipe(Flag.withDescription("Model in provider/model format"), Flag.optional),
+            agent: Flag.String("agent").pipe(Flag.withDescription("Agent to use"), Flag.optional),
+          },
+        }),
+        Spec.make("status", { description: "Show the WhatsApp connection and workspace" }),
+        Spec.make("logout", { description: "Disable WhatsApp and remove the saved linked session" }),
       ],
     }),
     Spec.make("service", {

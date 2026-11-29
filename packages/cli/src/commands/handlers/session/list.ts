@@ -12,28 +12,38 @@ const handler = Effect.fn("cli.session.list")(function* (
 ) {
   const server = yield* ServerConnection.resolve()
   const client = OpenCode.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) })
-  const location = yield* Effect.tryPromise({
-    try: (signal) => client.location.get({ location: { directory: process.cwd() } }, { signal }),
+  const sessions = yield* Effect.tryPromise({
+    try: async (signal) => {
+      const location = input.all
+        ? undefined
+        : await client.location.get({ location: { directory: process.cwd() } }, { signal })
+      const limit = Option.getOrElse(input.maxCount, () => (input.all ? Infinity : 100))
+      const sessions: SessionInfo[] = []
+      let cursor: string | undefined
+      while (sessions.length < limit) {
+        const page = await client.session.list(
+          {
+            project: location?.project.id,
+            parentID: null,
+            order: "desc",
+            limit: Math.min(200, limit - sessions.length),
+            cursor,
+          },
+          { signal },
+        )
+        sessions.push(...page.data)
+        cursor = page.cursor.next ?? undefined
+        if (!cursor || page.data.length === 0) break
+      }
+      return sessions
+    },
     catch: (cause) => cause,
   })
-  const page = yield* Effect.tryPromise({
-    try: (signal) =>
-      client.session.list(
-        {
-          project: location.project.id,
-          parentID: null,
-          order: "desc",
-          limit: Option.getOrElse(input.maxCount, () => 100),
-        },
-        { signal },
-      ),
-    catch: (cause) => cause,
-  })
-  if (input.format === "table" && page.data.length === 0) return
+  if (input.format === "table" && sessions.length === 0) return
   const output =
     (input.format === "json"
       ? JSON.stringify(
-          page.data.map((session) => ({
+          sessions.map((session) => ({
             id: session.id,
             title: session.title,
             updated: session.time.updated,
@@ -44,7 +54,7 @@ const handler = Effect.fn("cli.session.list")(function* (
           null,
           2,
         )
-      : formatList(page.data)) + EOL
+      : formatList(sessions)) + EOL
   const write = Effect.tryPromise(
     () =>
       new Promise<void>((resolve, reject) => {
