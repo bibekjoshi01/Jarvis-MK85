@@ -16,7 +16,7 @@ import { Agent } from "@opencode/schema/agent"
 import { Session } from "@opencode/schema/session"
 import { SessionMessage } from "@opencode/schema/session-message"
 import type { Info } from "@opencode/schema/tool"
-import { Context, Deferred, Effect, Fiber, Schema } from "effect"
+import { Cause, Context, Deferred, Effect, Fiber, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { codeModeServices } from "./fixture/codemode"
 import { location } from "./fixture/location"
@@ -224,6 +224,47 @@ test("foreign typed failures settle as Tool.Error at the untrusted boundary", as
   const error = await Effect.runPromise(execute(lying, {}, context).pipe(Effect.flip))
   expect(error).toBeInstanceOf(Tool.Error)
   expect(error.message).toBe("transport died")
+})
+
+test("permission settlements keep their reason through tool error wrappers", async () => {
+  const settlements = [
+    new Permission.BlockedError({
+      rules: [],
+      permission: "skill",
+      resources: ["private"],
+      reason: "Blocked by Acme's policy",
+    }),
+    new Permission.CorrectedError({ feedback: "Use the docs site instead" }),
+  ]
+  for (const settlement of settlements) {
+    for (const failure of [settlement, new Tool.Error({ message: "Unable to load skill private", error: settlement })]) {
+      const tool: Info = {
+        name: "settled",
+        description: "Fails with a permission settlement",
+        input: Schema.Struct({}),
+        execute: () => Effect.fail(failure) as never,
+      }
+      const error = await Effect.runPromise(execute(tool, {}, context).pipe(Effect.flip))
+      expect(error).toBeInstanceOf(Tool.Error)
+      expect(error.message).toBe(settlement.message)
+      expect(error.error).toBe(settlement)
+    }
+  }
+})
+
+test("permission hard declines remain defects at the settlement boundary", async () => {
+  const decline = new Permission.DeclinedError()
+  const tool: Info = {
+    name: "declined",
+    description: "Dies with a permission decline",
+    input: Schema.Struct({}),
+    execute: () => Effect.die(decline) as never,
+  }
+
+  const exit = await Effect.runPromiseExit(execute(tool, {}, context))
+
+  expect(exit._tag).toBe("Failure")
+  if (exit._tag === "Failure") expect(exit.cause).toEqual(Cause.die(decline))
 })
 
 test("execute rejects filesystem fetches", async () => {
@@ -1059,6 +1100,100 @@ const progressCodeMode = (started: Deferred.Deferred<void>, wait: Effect.Effect<
   )
 
 const row = (tool: string, status: string) => ({ tool, status })
+
+test("execute retains bounded progress and final metadata without limiting execution", async () => {
+  const input = Schema.Struct({ index: Schema.Number })
+  const seen: number[] = []
+  const step = {
+    name: "step",
+    description: "Record an index",
+    input,
+    output: Schema.Number,
+    execute: ({ index }) =>
+      Effect.gen(function* () {
+        seen.push(index)
+        if (index === 0) return yield* new Tool.Error({ message: "First call failed" })
+        return { output: index }
+      }),
+  } satisfies Info<typeof input, typeof Schema.Number>
+  const updates: Tool.Metadata[] = []
+  const result = await Effect.runPromise(
+    createCodeMode(new Map([["step", step]])).execute(
+      {
+        code: "try { await tools.step({ index: 0 }) } catch {} for (let index = 1; index < 260; index++) await tools.step({ index }); return 260",
+      },
+      { ...context, progress: (update) => Effect.sync(() => updates.push(update)) },
+    ),
+  )
+  const metadata = result.metadata
+  expect(seen).toEqual(Array.from({ length: 260 }, (_, index) => index))
+  expect(result.output.output).toBe("260")
+  expect(result.output.toolCalls).toHaveLength(129)
+  expect(result.output.toolCalls[0]).toEqual({ tool: "step", status: "error", input: { index: 0 } })
+  expect(result.output.toolCalls.at(-1)).toEqual({ tool: "step", status: "completed", input: { index: 259 } })
+  expect(result.output.toolCalls[1]).toEqual({ tool: "step", status: "completed", input: { index: 132 } })
+  expect(result.output.toolCallsOmitted).toBe(131)
+  expect(metadata).toMatchObject({ toolCalls: result.output.toolCalls, toolCallsOmitted: 131 })
+  expect(updates.length).toBeGreaterThan(0)
+  expect(updates.every((update) => Array.isArray(update.toolCalls) && update.toolCalls.length <= 130)).toBe(true)
+})
+
+test("execute reports completed calls that were trimmed from the failed trace", async () => {
+  const input = Schema.Struct({ index: Schema.Number })
+  const step = {
+    name: "step",
+    description: "Record an index",
+    input,
+    output: Schema.Number,
+    execute: ({ index }) => index === 260
+      ? Effect.fail(new Tool.Error({ message: "Final call failed" }))
+      : Effect.succeed({ output: index }),
+  } satisfies Info<typeof input, typeof Schema.Number>
+  const result = await Effect.runPromise(
+    createCodeMode(new Map([["step", step]])).execute(
+      { code: "for (let index = 0; index <= 260; index++) await tools.step({ index });" },
+      context,
+    ),
+  )
+
+  expect(result.output.toolCalls).toHaveLength(128)
+  expect(result.output.toolCallsOmitted).toBe(133)
+  expect(result.output.output).toContain('Failed call: step({"index":260})')
+  expect(result.output.output).toContain("Other calls completed: 260.")
+})
+
+it.effect("execute keeps a pending call while trimming finished rows", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const trimmed = yield* Deferred.make<Tool.Metadata>()
+    const fiber = yield* progressCodeMode(started, Deferred.await(release))
+      .execute(
+        {
+          code: "const pending = tools.wait({}); for (let index = 0; index < 140; index++) await tools.step({}); await pending",
+        },
+        {
+          ...context,
+          progress: (update) =>
+            typeof update.toolCallsOmitted === "number" && update.toolCallsOmitted >= 12
+              ? Deferred.succeed(trimmed, update)
+              : Effect.void,
+        },
+      )
+      .pipe(Effect.forkChild({ startImmediately: true }))
+    yield* Deferred.await(started)
+    yield* TestClock.adjust("1 second")
+    const update = yield* Deferred.await(trimmed)
+    expect(update.toolCalls).toEqual([
+      row("wait", "running"),
+      ...Array.from({ length: 128 }, () => row("step", "completed")),
+    ])
+    yield* Deferred.succeed(release, undefined)
+    const result = yield* Fiber.join(fiber)
+    expect(result.metadata?.toolCallsOmitted).toBe(13)
+    expect(result.output.toolCalls).toHaveLength(128)
+  }),
+)
 
 it.effect("execute sends at most one progress update per 100 ms with the latest rows", () =>
   Effect.gen(function* () {

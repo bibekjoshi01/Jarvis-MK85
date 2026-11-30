@@ -1,4 +1,5 @@
 import { createComponent, createContext, type JSX, useContext } from "solid-js"
+import type { VoiceControl } from "../voice"
 import type { WhatsAppControl } from "../whatsapp"
 
 export type TuiHighlight = Readonly<{
@@ -13,6 +14,7 @@ export type TuiApp = Readonly<{
   /** The current release's highlights, embedded only in stable release builds. */
   highlights?: ReadonlyArray<TuiHighlight>
   whatsapp?: WhatsAppControl
+  voice?: VoiceControl
 }>
 
 export type TuiPaths = Readonly<{

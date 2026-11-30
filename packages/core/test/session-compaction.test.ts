@@ -21,6 +21,7 @@ import { Flag } from "@opencode/core/flag"
 import { Job } from "@opencode/core/job"
 import { SessionCompaction } from "@opencode/core/session/compaction"
 import { SessionCompactionBackground } from "@opencode/core/session/compaction-background"
+import { CodeModeAgents } from "@opencode/core/codemode/agents"
 import { SessionCompactionSubagents } from "@opencode/core/session/compaction-subagents"
 import type { SessionContext } from "@opencode/core/session/context"
 import { MessageDecodeError } from "@opencode/core/session/error"
@@ -503,7 +504,8 @@ it.effect("auto compaction estimates current content against the buffered prompt
     const messages = [
       { ...assistant, content: [{ ...tool, state: { status: "completed" as const, input: {}, content: media } }] },
     ]
-    expect(SessionCompaction.estimateContext({ ...grown, messages })).toBe(92_500)
+    // The files dominate; the 3 tokens are the `(no output)` text a blank result is lowered with.
+    expect(SessionCompaction.estimateContext({ ...grown, messages })).toBe(92_503)
     const user = Schema.decodeUnknownSync(SessionMessage.User)({
       id: SessionMessage.ID.create(),
       type: "user",
@@ -511,11 +513,12 @@ it.effect("auto compaction estimates current content against the buffered prompt
       files: media.map((file) => ({ mime: file.mime, data: "a".repeat(100_000), source: { type: "inline" } })),
       time: { created: 0 },
     })
-    expect(SessionCompaction.estimateContext({ ...grown, messages: [...messages, user] })).toBe(96_000)
+    expect(SessionCompaction.estimateContext({ ...grown, messages: [...messages, user] })).toBe(96_003)
+    // Each row differs by the 3 tokens of the `(no output)` text a blank tool result is lowered with.
     for (const [modalities, tokens, fallback] of [
-      [["text", "image"], 92_040, 1_520],
-      [["text", "pdf"], 93_042, 2_021],
-      [["text"], 89_082, 41],
+      [["text", "image"], 92_043, 1_520],
+      [["text", "pdf"], 93_045, 2_021],
+      [["text"], 89_085, 41],
     ] as const) {
       const selected = {
         ...grown,
@@ -1369,6 +1372,39 @@ it.effect("automatic compaction waits for a background summary still being writt
   }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
 )
 
+it.effect("automatic compaction stops waiting for a stalled background summary and summarizes as usual", () =>
+  Effect.gen(function* () {
+    requests = []
+    // Only the background request stalls; the compaction's own request answers.
+    beforeResponse = Effect.suspend(() => (requests.length === 1 ? Effect.never : Effect.void))
+    const bus = yield* Bus.Service
+    const store = yield* SessionStore.Service
+    const compaction = yield* SessionCompaction.Service
+    const sessionID = Session.ID.make("ses_precompute_stalled")
+    const session = yield* insertSession(sessionID)
+    const history = precomputeHistory()
+    yield* storeMessages(sessionID, history.due)
+    const started = yield* bus
+      .subscribe(SessionEvent.Compaction.Started)
+      .pipe(Stream.take(1), Stream.runCollect, Effect.forkChild({ startImmediately: true }))
+
+    yield* compaction.precompute(Effect.succeed(loaded(session, history.near)))
+    const compacting = yield* compaction
+      .compact({ reason: "auto", context: loaded(session, history.due) })
+      .pipe(Effect.forkChild({ startImmediately: true }))
+    yield* Fiber.join(started)
+    yield* Effect.yieldNow
+    yield* TestClock.adjust("1 minute")
+    expect(compacting.pollUnsafe()).toBeUndefined()
+    yield* TestClock.adjust("2 minutes")
+
+    expect(yield* Fiber.join(compacting)).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(requests[1].messages)).toContain("Third answer")
+    expect(yield* store.context(sessionID)).toMatchObject([{ type: "compaction", reason: "auto" }])
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
+)
+
 it.effect("traces the background summary and the wait for it", () =>
   Effect.gen(function* () {
     requests = []
@@ -1705,7 +1741,13 @@ const runningShell = (sessionID: Session.ID, shellID: string, command = `run ${s
 
 /** Keeps a background subagent job for `childSessionID` running until the test ends. */
 const runningSubagent = (parentSessionID: Session.ID, childSessionID: Session.ID) =>
-  runningJob(childSessionID, { kind: "subagent", parentSessionID, childSessionID, agent: "explore", description: "Run" })
+  runningJob(childSessionID, {
+    kind: "subagent",
+    parentSessionID,
+    childSessionID,
+    agent: "explore",
+    description: "Run",
+  })
 
 const runningJob = (id: string, recovery: Job.Recovery) =>
   Effect.gen(function* () {
@@ -1811,6 +1853,27 @@ flagged.effect("compaction lists an automation run's child only while the parent
   }),
 )
 
+flagged.effect("compaction lists a Code Mode agent() child only while the parent continues it as a subagent", () =>
+  Effect.gen(function* () {
+    const parent = yield* insertSession(Session.ID.make("ses_subagents_codemode"))
+    yield* child(parent.id, "ses_sub_real_cm", 1)
+    const marker = (id: string) => ({ [CodeModeAgents.METADATA_KEY]: { childID: id, structured: false } })
+    yield* Effect.forEach(Array.from({ length: SessionCompactionSubagents.MAX_IDLE }), (_, index) => {
+      const id = `ses_cm_idle_${index}`
+      return child(parent.id, id, 10 + index, { metadata: marker(id) })
+    })
+    yield* child(parent.id, "ses_cm_continued_1", 100, { metadata: marker("ses_cm_continued_1") })
+    yield* runningSubagent(parent.id, Session.ID.make("ses_cm_continued_1"))
+    const messages = [textUser("Question")]
+    yield* storeMessages(parent.id, messages)
+    expect(yield* compactManually(parent, messages)).toEqual({ status: "completed" })
+    expect(yield* subagentsOf(parent.id)).toMatchObject([
+      { id: "ses_cm_continued_1", status: "running" },
+      { id: "ses_sub_real_cm", status: "idle" },
+    ])
+  }),
+)
+
 flagged.effect("compaction cuts a long background shell command", () =>
   Effect.gen(function* () {
     const parent = yield* insertSession(Session.ID.make("ses_background_long"))
@@ -1867,5 +1930,84 @@ flagged.effect("a fork drops the subagents and background jobs its parent's chec
     expect(forked).toMatchObject({ type: "compaction", metadata: { recent: "[User]: Kept question" } })
     expect(forked?.metadata).not.toHaveProperty("subagents")
     expect(forked?.metadata).not.toHaveProperty("background")
+  }),
+)
+
+// A compaction hook's edits survive the request being shrunk.
+const checkpointFixture = Effect.gen(function* () {
+  requests = []
+  reject = undefined
+  const session = yield* insertSession(Session.ID.create())
+  const hooks = yield* PluginHooks.Service
+  const compaction = yield* SessionCompaction.Service
+  yield* compaction.transform((editor) => editor.configure({ keep: 0 }))
+  const canary = `COMPACTION-TEST-CANARY-${crypto.randomUUID()}`
+  const checkpoint = Schema.decodeUnknownSync(SessionMessage.CompactionCompleted)({
+    id: SessionMessage.ID.create(),
+    type: "compaction",
+    status: "completed",
+    reason: "auto",
+    summary: `SUMMARY ${canary}`,
+    metadata: { recent: `RECENT ${canary}` },
+    time: { created: 0, completed: 0 },
+  })
+  const messages = [
+    checkpoint,
+    textUser("Exchange being summarized"),
+    Schema.decodeUnknownSync(SessionMessage.Assistant)({
+      id: SessionMessage.ID.create(),
+      type: "assistant",
+      agent: Agent.defaultID,
+      model: { id: "summary-model", providerID: "test" },
+      // About 75k tokens of visible output: too large for a 10k window, so the request has to be shrunk.
+      content: [{ type: "text", text: "bulky ".repeat(50_000) }],
+      time: { created: 1, completed: 2 },
+    }),
+    textUser("Tail retained outside the summary request"),
+  ]
+  const context = loaded(session, messages)
+  return {
+    session,
+    hooks,
+    canary,
+    redact: () =>
+      hooks.register("session", "compaction", (event) =>
+        Effect.sync(() => {
+          event.messages = JSON.parse(JSON.stringify(event.messages).replaceAll(canary, "[redacted]"))
+        }),
+      ),
+    compact: (window: number) =>
+      compaction.compact({
+        reason: "manual",
+        inputID: SessionMessage.ID.create(),
+        context: { ...context, model: { ...context.model, limit: { context: window, output: 2000 } } },
+      }),
+  }
+})
+
+it.effect("shrinking keeps a hook's edits to the previous summary and its recent part", () =>
+  Effect.gen(function* () {
+    const fixture = yield* checkpointFixture
+    yield* fixture.redact()
+    expect(yield* fixture.compact(10_000)).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(1)
+    const sent = JSON.stringify(requests[0].messages)
+    expect(sent).not.toContain("bulky bulky")
+    expect(sent.includes(fixture.canary)).toBe(false)
+  }),
+)
+
+it.effect("a context overflow retry keeps a hook's edits to the previous summary", () =>
+  Effect.gen(function* () {
+    const fixture = yield* checkpointFixture
+    yield* fixture.redact()
+    reject = () => requests.length === 1
+    const result = yield* fixture.compact(200_000)
+    reject = undefined
+    expect(result).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(requests[0].messages)).toContain("bulky bulky")
+    expect(JSON.stringify(requests[1].messages)).not.toContain("bulky bulky")
+    expect(JSON.stringify(requests).includes(fixture.canary)).toBe(false)
   }),
 )

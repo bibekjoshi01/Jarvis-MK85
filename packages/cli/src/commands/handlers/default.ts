@@ -16,6 +16,7 @@ import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
+import { createVoice } from "../../voice/control"
 import { makeControl } from "../../whatsapp/control"
 
 export default Runtime.handler(Commands, (input) =>
@@ -85,6 +86,8 @@ export default Runtime.handler(Commands, (input) =>
     const context = yield* Effect.context<FileSystem.FileSystem>()
     const runFork = Effect.runForkWith(context)
     const runPromise = Effect.runPromiseWith(context)
+    const global = yield* Global.Service
+    const voice = createVoice({ cache: global.cache, state: global.state })
     const service = server.service
     const whatsapp = requestedServer === undefined && service ? yield* makeControl() : undefined
     yield* run({
@@ -94,6 +97,7 @@ export default Runtime.handler(Commands, (input) =>
         channel: process.env.OPENCODE_TUI_CHANNEL ?? OPENCODE_CHANNEL,
         highlights: OPENCODE_HIGHLIGHTS,
         whatsapp,
+        voice,
       },
       server: {
         endpoint: server.endpoint,

@@ -1,10 +1,11 @@
 export * as HomeMemoryPlugin from "./home-memory.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
+import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { SessionID } from "@opencode/schema/session-id"
 import type { SessionMessage } from "@opencode/schema/session-message"
 import { FSUtil } from "@opencode/util/fs-util"
+import { TextBoundary } from "@opencode/util/text-boundary"
 import { Global } from "@opencode/util/global"
 import { Clock, DateTime, Effect, Option, Schema } from "effect"
 import path from "path"
@@ -17,7 +18,12 @@ const MESSAGE_LIMIT = 4_000
 const SESSION_LIMIT = 40_000
 const TOTAL_LIMIT = 200_000
 
-const State = Schema.Struct({ session: Schema.optional(SessionID), last: Schema.Finite })
+const MAINTENANCE_METADATA_KEY = "homeMemoryMaintenance"
+const State = Schema.Struct({
+  session: Schema.optional(SessionID),
+  pending: Schema.optional(SessionID),
+  last: Schema.Finite,
+})
 const decodeState = Schema.decodeUnknownOption(State)
 
 const description = (directory: string, skills: string | undefined) =>
@@ -82,64 +88,72 @@ export const Plugin = define({
       )
     })
 
-    const key = `state/${ctx.location.project.id}`
-
-    // Locations unload when idle, so this runs at most daily and only while the home folder is in use.
-    const tick = Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      const state = decodeState(yield* ctx.storage.get(key)).pipe(Option.getOrUndefined)
-      // The first run only marks where to start, since there's nothing to maintain yet.
-      if (!state) return yield* ctx.storage.set(key, { last: now })
-      if (now - state.last < DAY) return
-      const transcripts = yield* collect(state.last, state.session)
-      if (transcripts.length === 0) return yield* ctx.storage.set(key, { ...state, last: now })
-      const session = yield* existing(state.session)
-      yield* ctx.storage.set(key, { session, last: now })
-      yield* ctx.session.prompt({
-        sessionID: session,
-        text: maintenance(directory, skills, transcripts),
-        delivery: "queue",
-      })
+    // Keep this fork's project-scoped home memory and existing storage keys.
+    const tick = runMaintenance({
+      storage: ctx.storage,
+      session: ctx.session,
+      key: `state/${ctx.location.project.id}`,
+      location: AbsolutePath.make(ctx.location.directory),
+      directory,
+      skills,
     }).pipe(Effect.catchCause((cause) => Effect.logWarning("home memory maintenance failed", { cause })))
-
-    const existing = Effect.fnUntraced(function* (sessionID: SessionID | undefined) {
-      if (sessionID) {
-        const found = yield* ctx.session.get({ sessionID }).pipe(Effect.option)
-        if (Option.isSome(found)) {
-          if (!found.value.time.archived) yield* ctx.session.update({ sessionID, archived: true })
-          return found.value.id
-        }
-      }
-      const created = yield* ctx.session.create({ title: "Memory maintenance" })
-      yield* ctx.session.update({ sessionID: created.id, archived: true })
-      return created.id
-    })
-
-    const collect = Effect.fnUntraced(function* (since: number, exclude: SessionID | undefined) {
-      const page = yield* ctx.session.list({
-        directory: AbsolutePath.make(ctx.location.directory),
-        parentID: null,
-        order: "desc",
-        limit: 100,
-      })
-      const recent = page.data.filter(
-        (session) => session.id !== exclude && DateTime.toEpochMillis(session.time.updated) > since,
-      )
-      const sections = yield* Effect.forEach(recent, (session) =>
-        ctx.session.context({ sessionID: session.id }).pipe(
-          Effect.map((messages) => transcript(session.title ?? session.id, messages)),
-          Effect.orElseSucceed(() => ""),
-        ),
-      )
-      return sections
-        .filter((section) => section.length > 0)
-        .reduce((all, section) => (all.length + section.length > TOTAL_LIMIT ? all : `${all}${section}\n\n`), "")
-        .trim()
-    })
 
     yield* tick.pipe(Effect.andThen(Effect.sleep("1 hour")), Effect.forever, Effect.forkScoped)
   }),
 })
+
+export function runMaintenance(deps: {
+  readonly storage: Pick<Context["storage"], "get" | "set">
+  readonly session: Pick<Context["session"], "get" | "create" | "update" | "list" | "context" | "prompt">
+  readonly key: string
+  readonly location: AbsolutePath
+  readonly directory: string
+  readonly skills?: string
+}) {
+  return Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis
+    const state = decodeState(yield* deps.storage.get(deps.key)).pipe(Option.getOrUndefined)
+    if (!state) return yield* deps.storage.set(deps.key, { last: now })
+    if (now - state.last < DAY) return
+    const page = yield* deps.session.list({ directory: deps.location, parentID: null, order: "desc", limit: 100 })
+    const recent = page.data.filter(
+      (session) =>
+        session.id !== state.session &&
+        session.metadata?.[MAINTENANCE_METADATA_KEY] !== true &&
+        DateTime.toEpochMillis(session.time.updated) > state.last,
+    )
+    const sections = yield* Effect.forEach(recent, (session) =>
+      deps.session.context({ sessionID: session.id }).pipe(
+        Effect.map((messages) => transcript(session.title ?? session.id, messages)),
+        Effect.orElseSucceed(() => ""),
+      ),
+    )
+    const transcripts = sections
+      .filter((section) => section.length > 0)
+      .reduce((all, section) => (all.length + section.length > TOTAL_LIMIT ? all : `${all}${section}\n\n`), "")
+      .trim()
+    if (!transcripts) return yield* deps.storage.set(deps.key, { ...state, last: now })
+    const pending = state.pending
+      ? yield* deps.session.get({ sessionID: state.pending }).pipe(Effect.option)
+      : Option.none()
+    // Each accepted cycle gets a fresh context. Reuse an unprompted session after an admission failure.
+    const session = Option.isSome(pending)
+      ? pending.value
+      : yield* deps.session.create({
+          title: "Memory maintenance",
+          metadata: { [MAINTENANCE_METADATA_KEY]: true },
+        })
+    if (!session.time.archived) yield* deps.session.update({ sessionID: session.id, archived: true })
+    if (state.pending !== session.id) yield* deps.storage.set(deps.key, { ...state, pending: session.id })
+    yield* deps.session.prompt({
+      sessionID: session.id,
+      text: maintenance(deps.directory, deps.skills, transcripts),
+      delivery: "queue",
+    })
+    // Failed admission must leave the watermark intact so the same conversations are retried.
+    yield* deps.storage.set(deps.key, { session: session.id, last: now })
+  })
+}
 
 function transcript(title: string, messages: readonly SessionMessage.Info[]) {
   const lines = messages.flatMap((message) => {
@@ -150,9 +164,11 @@ function transcript(title: string, messages: readonly SessionMessage.Info[]) {
   })
   if (!lines.some((line) => line.startsWith("user: "))) return ""
   const body = lines.join("\n")
-  return `<conversation title="${title.replaceAll('"', "'")}">\n${body.length > SESSION_LIMIT ? body.slice(-SESSION_LIMIT) : body}\n</conversation>`
+  return `<conversation title="${title.replaceAll('"', "'")}">\n${body.length > SESSION_LIMIT ? TextBoundary.tail(body, SESSION_LIMIT) : body}\n</conversation>`
 }
 
 function cut(text: string) {
-  return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)} [cut]` : text
+  return text.length > MESSAGE_LIMIT
+    ? `${TextBoundary.head(text, 1_500)}\n[cut]\n${TextBoundary.tail(text, 2_500)}`
+    : text
 }

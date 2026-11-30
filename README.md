@@ -49,6 +49,23 @@ Then run `jarvis-mk85 .` from a project directory. The link continues to use the
 
 The backend and internal client remain necessary because the terminal talks to a local background service. Desktop, web apps, extensions, public websites, installers, publishing pipelines, and the standalone SDK are removed.
 
+## Local voice on Mac
+
+On macOS 26 or later, open `/voice` → **Start voice conversation**. Or press **Ctrl+X, then V** to toggle voice. Speak English and pause for about 1.2 seconds: Jarvis sends the transcript through the normal agent, keeps the complete response in the terminal, speaks a short prose excerpt, and listens again. **Ctrl+X, then Z** stops speech. Say “Jarvis, stop listening” while it is listening to turn voice off.
+
+`/voice` and `/settings` let you mute spoken replies or choose **Review transcripts before sending**, where you edit the transcript and press Enter. Voice starts off each time. The status line shows when it is listening, recognizing, working, speaking, or paused. It pauses during agent work, spoken replies, dialogs, permissions, shell mode and typed drafts. Reply interruption currently uses the shortcut; speaking over Jarvis is not supported.
+
+Recognition uses Apple's [on-device English SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber) and speech uses the installed macOS Daniel voice. The first activation downloads Apple's English speech assets if needed and requests microphone permission for your terminal/Jarvis. Speech processing is local and needs no speech API key or subscription; your configured agent model's usual usage costs still apply. Transcripts become normal saved session messages; raw microphone recordings are not saved. In `tui.json`, `voice.voice` can select another installed macOS voice identifier.
+
+The microphone belongs to the computer running the terminal client, and only one Jarvis terminal can use voice at a time. Closing the terminal releases it. The background service and WhatsApp connector do not keep the microphone listening. For an SSH-only Linux/server installation, use text or WhatsApp; this local voice engine requires a Mac terminal client.
+
+`bun run build` embeds the signed native speech helper in the executable. Building on Mac requires Xcode command line tools with the macOS 26+ SDK; running the built executable does not need Swift tooling. Native audio regression tests use synthetic recordings without opening the microphone:
+
+```bash
+cd packages/cli
+JARVIS_TEST_NATIVE_VOICE=1 bun test test/voice.test.ts
+```
+
 ## WhatsApp
 
 Jarvis can listen to your WhatsApp **Message yourself** chat using a QR-linked WhatsApp Web session through [Baileys](https://github.com/WhiskeySockets/Baileys). No WhatsApp Business API key is needed. Baileys is unofficial; model and hosting costs are separate.

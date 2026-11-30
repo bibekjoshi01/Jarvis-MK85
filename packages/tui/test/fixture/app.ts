@@ -9,6 +9,7 @@ import { createEventStream, createFetch, type FetchHandler } from "./tui-client"
 
 export async function createAppFixture(
   input: {
+    app?: Partial<TuiInput["app"]>
     width?: number
     height?: number
     state?: string
@@ -45,7 +46,7 @@ export async function createAppFixture(
   const server = Bun.serve({ port: 0, fetch: (request) => calls.fetch(request) })
   const task = Effect.runPromise(
     run({
-      app: { name: "test", version: "test", channel: "test" },
+      app: { name: "test", version: "test", channel: "test", ...input.app },
       server: { endpoint: { url: server.url.toString() } },
       config: {
         get: async () => config,

@@ -10,6 +10,7 @@ import type { BunPlugin } from "bun"
 import { discoverPluginRuntimeSpecifiers, pluginRuntimeLoaderCode } from "@opencode/plugin/runtime-modules"
 import { verifyArtifact, verifySimulationGraph } from "./verify-artifact"
 import { resolveOpencodePty } from "./opencode-pty"
+import { buildVoice } from "./voice"
 import { NativeArch } from "../../../script/native-arch"
 import { bundledModelsSnapshot, modelsSnapshotPlugin } from "../../core/script/models-snapshot"
 
@@ -26,6 +27,18 @@ await rm(outdir, { recursive: true, force: true })
 
 if (process.arch !== "arm64" && process.arch !== "x64") throw new Error(`Unsupported architecture: ${process.arch}`)
 
+const voiceBinary = await buildVoice()
+const voicePlugin: BunPlugin = {
+  name: "jarvis-local-voice",
+  setup(build) {
+    build.onLoad({ filter: /voice[/\\]binding\.ts$/ }, () => ({
+      loader: "ts",
+      contents: voiceBinary
+        ? `import file from ${JSON.stringify(voiceBinary)} with { type: "file" }; export default async () => file`
+        : "export default async () => undefined",
+    }))
+  },
+}
 const solidPlugin = createSolidTransformPlugin()
 const modelsSnapshot = modelsSnapshotPlugin(await bundledModelsSnapshot())
 const targets: { os: string; arch: "arm64" | "x64"; abi?: "musl"; avx2?: false }[] = [
@@ -128,6 +141,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     entrypoints: ["./src/index.ts", "./src/photon-worker.ts", "./src/claude-folder-worker.ts"],
     tsconfig: "./tsconfig.json",
     plugins: [
+      voicePlugin,
       solidPlugin,
       parcelWatcherPlugin,
       irohBindingPlugin,

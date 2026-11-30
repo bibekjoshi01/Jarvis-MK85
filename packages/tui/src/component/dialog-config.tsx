@@ -26,6 +26,25 @@ type Setting = {
 
 export const settings: Setting[] = [
   {
+    title: "Spoken replies",
+    category: "Voice",
+    path: ["voice", "speak"],
+    description: "Read concise replies aloud on this Mac while voice mode is active",
+    default: true,
+    values: [true, false],
+    labels: ["on", "off"],
+    keywords: ["speech", "mute"],
+  },
+  {
+    title: "Voice submission",
+    category: "Voice",
+    path: ["voice", "submit"],
+    description: "Send after a pause, or review the transcript and press Enter",
+    default: "auto",
+    values: ["auto", "review"],
+    keywords: ["speech", "dictation"],
+  },
+  {
     title: "Theme",
     category: "Appearance",
     path: ["theme", "name"],

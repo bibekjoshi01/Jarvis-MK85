@@ -45,6 +45,8 @@ const keybind = (value: Definition["default"], description: string): Definition 
 export const Definitions = {
   leader: keybind(LeaderDefault, "Leader key for keybind combinations"),
 
+  "voice.toggle": keybind("<leader>v", "Toggle voice conversation"),
+  "voice.stop": keybind("<leader>z", "Stop speaking"),
   "app.exit": keybind("ctrl+c,ctrl+d,<leader>q", "Exit the application"),
   "app.clear": keybind("ctrl+l", "Clear the screen in mini"),
   "app.debug": keybind("none", "Toggle debug panel"),

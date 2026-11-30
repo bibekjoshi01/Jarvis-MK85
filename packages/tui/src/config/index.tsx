@@ -97,6 +97,19 @@ export const Info = Schema.Struct({
       }),
     }),
   ).annotate({ description: "Scrolling behavior" }),
+  voice: Schema.optional(
+    Schema.Struct({
+      speak: Schema.optional(Schema.Boolean).annotate({
+        description: "Speak assistant replies using local Mac speech",
+      }),
+      submit: Schema.optional(Schema.Literals(["auto", "review"])).annotate({
+        description: "Send speech after a pause or review in the composer first",
+      }),
+      voice: Schema.optional(Schema.String).annotate({
+        description: "Installed macOS voice identifier; defaults to Daniel",
+      }),
+    }),
+  ).annotate({ description: "Local English voice conversation; enable explicitly with /voice each time" }),
   attention: Schema.optional(
     Schema.Struct({
       notifications: Schema.optional(Schema.Boolean).annotate({ description: "Show system notifications" }),

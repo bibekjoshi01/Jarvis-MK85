@@ -94,6 +94,7 @@ import { isFallbackTitle } from "@opencode/util/session-title-fallback"
 import * as Model from "./util/model"
 import { ArgsProvider, useArgs, type Args } from "./context/args"
 import { openUrl } from "@opencode/util/open"
+import { createVoiceConversation, VoiceStatus } from "./component/voice"
 import { PromptRefProvider, usePromptRef } from "./context/prompt"
 import { Config, ConfigProvider, useConfig } from "./config"
 import { newSessionLocation } from "./config/new-session-location"
@@ -115,7 +116,14 @@ import { PanelProvider, usePanel } from "./context/panel"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
 
-const appGlobalBindingCommands = ["session.list", "session.new", "open.menu", "terminal.suspend"] as const
+const appGlobalBindingCommands = [
+  "voice.toggle",
+  "voice.stop",
+  "session.list",
+  "session.new",
+  "open.menu",
+  "terminal.suspend",
+] as const
 
 const sessionTabBindingCommands = [
   "session.tab.next",
@@ -509,6 +517,7 @@ function App() {
   const location = useLocation()
   const exit = useExit()
   const promptRef = usePromptRef()
+  const voice = createVoiceConversation()
   const plugins = usePlugin()
   const clipboard = useClipboard()
   const terminalEnvironment = useTuiTerminalEnvironment()
@@ -1052,6 +1061,25 @@ function App() {
         },
       },
       {
+        name: "voice.settings",
+        title: "Voice conversation",
+        category: "Voice",
+        slash: { name: "voice" },
+        run: voice.menu,
+      },
+      {
+        name: "voice.toggle",
+        title: "Toggle voice conversation",
+        category: "Voice",
+        run: voice.toggle,
+      },
+      {
+        name: "voice.stop",
+        title: "Stop speaking",
+        category: "Voice",
+        run: voice.interrupt,
+      },
+      {
         name: "provider.connect",
         title: "Connect an integration",
         suggested: !connected(),
@@ -1494,6 +1522,7 @@ function App() {
       <Show when={showReconnecting()}>
         <Reconnecting managed={client.restart !== undefined} />
       </Show>
+      <VoiceStatus voice={voice} />
       <MigrationOverlay />
       <Toast />
     </box>
